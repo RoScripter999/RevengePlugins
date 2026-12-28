@@ -42,6 +42,31 @@ const safeChatCommand = /^\.safeChat\s+(true|false)\s*$/i;
 let hasShownDecodeResult = false;
 let hasShownMissingKey = false;
 
+function getSecretKeys(): string[] {
+    const stored = plugin.storage.secretKey as unknown;
+    const values: string[] = [];
+    const add = (value: unknown) => {
+        if (typeof value !== "string") return;
+        const key = value.trim();
+        if (key) values.push(key);
+    };
+
+    if (typeof stored === "string") {
+        stored.split(/\r?\n/).forEach(add);
+    } else if (Array.isArray(stored)) {
+        for (const entry of stored) {
+            if (typeof entry === "string") {
+                add(entry);
+            } else if (entry && typeof entry === "object") {
+                const key = entry as { name?: unknown; value?: unknown; selected?: unknown };
+                if (key.name === "Main" || key.selected === true) add(key.value);
+            }
+        }
+    }
+
+    return [...new Set(values)];
+}
+
 function markCommandHandled(message: PluginMessage) {
     const id = message.id;
     if (!id) return false;
@@ -128,8 +153,7 @@ async function decodeCandidate(message?: PluginMessage) {
         message.id &&
         isEncodedMessage(message.content)
     ) {
-        const secretKey = plugin.storage.secretKey;
-        if (typeof secretKey !== "string" || !secretKey.trim()) {
+        if (getSecretKeys().length === 0) {
             if (!hasShownMissingKey) {
                 showToast("NULL: set the shared chat key in plugin settings");
                 hasShownMissingKey = true;
@@ -160,14 +184,14 @@ function onCacheLoaded(event: CacheLoadedEvent) {
 }
 
 async function decodeMessage(message: PluginMessage) {
-    const secretKey = plugin.storage.secretKey;
-    if (typeof secretKey !== "string" || !secretKey.trim()) return;
+    const secretKeys = getSecretKeys();
+    if (secretKeys.length === 0) return;
 
     const original = message.content;
     if (!original || !message.channel_id || !message.id) return;
 
     try {
-        const decoded = await decodeStringToMessage(original, message.channel_id, secretKey);
+        const decoded = await decodeStringToMessage(original, message.channel_id, secretKeys);
         if (message.content !== original) return;
 
         const stored = MessageStore?.getMessage(message.channel_id, message.id);

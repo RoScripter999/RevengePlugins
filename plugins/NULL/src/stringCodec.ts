@@ -135,7 +135,11 @@ async function deriveMessageSubkeys(masterKey: CryptoKeyValue, nonce: Uint8Array
     return { aesKey, hmacKey, iv: new Uint8Array(ivBits) };
 }
 
-export async function decodeStringToMessage(input: string, channelId: string, secret: string): Promise<string> {
+export async function decodeStringToMessage(
+    input: string,
+    channelId: string,
+    secretValues: string | string[],
+): Promise<string> {
     let encodedLetters = "";
 
     for (const character of input.trim()) {
@@ -153,21 +157,40 @@ export async function decodeStringToMessage(input: string, channelId: string, se
     const nonce = payload.subarray(0, 4);
     const tag = payload.subarray(4, 20);
     const ciphertext = payload.subarray(20);
-    const masterKey = await getMasterKey(secret);
-    const { aesKey, hmacKey, iv } = await deriveMessageSubkeys(masterKey, nonce);
-    const expectedTag = new Uint8Array(
-        await crypto.subtle.sign("HMAC", hmacKey, toBufferSource(concat(nonce, encoder.encode(channelId), ciphertext))),
-    ).subarray(0, 16);
+    const secrets = [...new Set((Array.isArray(secretValues) ? secretValues : [secretValues]).map(value => value.trim()).filter(Boolean))];
+    if (secrets.length === 0) throw new Error("No decoder keys are configured.");
 
-    let difference = 0;
-    for (let index = 0; index < 16; index++) {
-        difference |= tag[index] ^ expectedTag[index];
+    let matchedKey: CryptoKeyValue | undefined;
+    let matchedIv: Uint8Array | undefined;
+
+    for (const secret of secrets) {
+        const masterKey = await getMasterKey(secret);
+        const subkeys = await deriveMessageSubkeys(masterKey, nonce);
+        const expectedTag = new Uint8Array(
+            await crypto.subtle.sign(
+                "HMAC",
+                subkeys.hmacKey,
+                toBufferSource(concat(nonce, encoder.encode(channelId), ciphertext)),
+            ),
+        ).subarray(0, 16);
+
+        let difference = 0;
+        for (let index = 0; index < 16; index++) {
+            difference |= tag[index] ^ expectedTag[index];
+        }
+
+        if (difference === 0) {
+            matchedKey = subkeys.aesKey;
+            matchedIv = subkeys.iv;
+            break;
+        }
     }
-    if (difference !== 0) throw new Error("Invalid or corrupted string.");
+
+    if (!matchedKey || !matchedIv) throw new Error("Invalid or corrupted string.");
 
     const plaintext = await crypto.subtle.decrypt(
-        { name: "AES-CTR", counter: toBufferSource(iv), length: 128 },
-        aesKey,
+        { name: "AES-CTR", counter: toBufferSource(matchedIv), length: 128 },
+        matchedKey,
         toBufferSource(ciphertext),
     );
 

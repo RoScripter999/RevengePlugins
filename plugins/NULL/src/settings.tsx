@@ -10,10 +10,24 @@ const { TableRowGroup, TableSwitchRow, Stack } = findByProps(
 );
 const { TextInput } = findByProps("TextInput");
 
+function getStoredKeys() {
+    const stored: unknown = plugin.storage.secretKey;
+    if (typeof stored === "string") return stored;
+    if (!Array.isArray(stored)) return "";
+
+    return stored
+        .flatMap(entry => {
+            if (!entry || typeof entry !== "object") return [];
+            const key = entry as { name?: unknown; value?: unknown; selected?: unknown };
+            return (key.name === "Main" || key.selected === true) && typeof key.value === "string"
+                ? [key.value]
+                : [];
+        })
+        .join("\n");
+}
+
 export default function NullSettings() {
-    const [secretKey, setSecretKey] = React.useState(
-        typeof plugin.storage.secretKey === "string" ? plugin.storage.secretKey : "",
-    );
+    const [secretKey, setSecretKey] = React.useState(getStoredKeys);
     const [, forceUpdate] = React.useReducer((value: number) => value + 1, 0);
 
     return (
@@ -29,9 +43,10 @@ export default function NullSettings() {
                         }}
                     />
                     <TextInput
-                        label="Shared chat key"
+                        label="Shared chat keys (one per line)"
                         placeholder="Enter the key used to encode messages"
-                        secureTextEntry
+                        multiline
+                        numberOfLines={4}
                         value={secretKey}
                         onChange={(value: string) => {
                             setSecretKey(value);
