@@ -19,6 +19,18 @@ type MessageCreateEvent = {
     message?: PluginMessage;
 };
 
+type MessageUpdateEvent = {
+    message?: PluginMessage;
+};
+
+type LoadMessagesEvent = {
+    newMessages?: PluginMessage[];
+};
+
+type CacheLoadedEvent = {
+    messages?: Record<string, PluginMessage[]>;
+};
+
 const SelectedChannelStore = findByStoreName("SelectedChannelStore");
 const MessageStore = findByStoreName("MessageStore");
 const UserStore = findByStoreName("UserStore");
@@ -53,7 +65,7 @@ async function onMessage(event: MessageCreateEvent) {
             plugin.storage.decodeMessages !== false &&
             isEncodedMessage(message.content)
         ) {
-            await decodeMessage(message);
+            await decodeCandidate(message);
         }
         return;
     }
@@ -100,7 +112,37 @@ async function onMessage(event: MessageCreateEvent) {
         message.id &&
         isEncodedMessage(message.content)
     ) {
+        await decodeCandidate(message);
+    }
+}
+
+async function decodeCandidate(message?: PluginMessage) {
+    if (
+        plugin.storage.decodeMessages !== false &&
+        message?.content &&
+        message.channel_id &&
+        message.id &&
+        isEncodedMessage(message.content)
+    ) {
         await decodeMessage(message);
+    }
+}
+
+function onMessageUpdate(event: MessageUpdateEvent) {
+    void decodeCandidate(event.message);
+}
+
+function onMessagesLoaded(event: LoadMessagesEvent) {
+    for (const message of event.newMessages ?? []) {
+        void decodeCandidate(message);
+    }
+}
+
+function onCacheLoaded(event: CacheLoadedEvent) {
+    for (const messages of Object.values(event.messages ?? {})) {
+        for (const message of messages) {
+            void decodeCandidate(message);
+        }
     }
 }
 
@@ -132,9 +174,15 @@ async function decodeMessage(message: PluginMessage) {
 export default {
     onLoad() {
         FluxDispatcher.subscribe("MESSAGE_CREATE", onMessage);
+        FluxDispatcher.subscribe("MESSAGE_UPDATE", onMessageUpdate);
+        FluxDispatcher.subscribe("LOAD_MESSAGES_SUCCESS", onMessagesLoaded);
+        FluxDispatcher.subscribe("CACHE_LOADED", onCacheLoaded);
     },
     onUnload() {
         FluxDispatcher.unsubscribe("MESSAGE_CREATE", onMessage);
+        FluxDispatcher.unsubscribe("MESSAGE_UPDATE", onMessageUpdate);
+        FluxDispatcher.unsubscribe("LOAD_MESSAGES_SUCCESS", onMessagesLoaded);
+        FluxDispatcher.unsubscribe("CACHE_LOADED", onCacheLoaded);
     },
     settings: Settings,
 };
