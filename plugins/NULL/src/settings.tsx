@@ -8,21 +8,34 @@ const { TableRowGroup, TableSwitchRow, Stack } = findByProps(
     "TableRowGroup",
     "Stack",
 );
+const { TextInput } = findByProps("TextInput");
 
-export default function MoyaiSettings() {
-    const [, forceUpdate] = React.useReducer((x: number) => ~x, 0);
+export default function NullSettings() {
+    const [secretKey, setSecretKey] = React.useState(
+        typeof plugin.storage.secretKey === "string" ? plugin.storage.secretKey : "",
+    );
+    const [, forceUpdate] = React.useReducer((value: number) => value + 1, 0);
 
     return (
         <ScrollView style={{ flex: 1 }}>
             <Stack style={{ padding: 16 }} spacing={16}>
-                <TableRowGroup title="General">
+                <TableRowGroup title="Decoding">
                     <TableSwitchRow
-                        label="Play on reactions"
-                        subLabel="Play the sound when someone reacts with moyai"
-                        value={plugin.storage.allowReactions ?? true}
-                        onValueChange={(v: boolean) => {
-                            plugin.storage.allowReactions = v;
+                        label="Decode incoming messages"
+                        value={plugin.storage.decodeMessages !== false}
+                        onValueChange={(value: boolean) => {
+                            plugin.storage.decodeMessages = value;
                             forceUpdate();
+                        }}
+                    />
+                    <TextInput
+                        label="Shared chat key"
+                        placeholder="Enter the key used to encode messages"
+                        secureTextEntry
+                        value={secretKey}
+                        onChange={(value: string) => {
+                            setSecretKey(value);
+                            plugin.storage.secretKey = value;
                         }}
                     />
                 </TableRowGroup>

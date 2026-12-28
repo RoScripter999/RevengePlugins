@@ -1,9 +1,9 @@
 import { plugin } from "@vendetta";
 import { findByProps, findByStoreName } from "@vendetta/metro";
 import { FluxDispatcher } from "@vendetta/metro/common";
-import { showInputAlert } from "@vendetta/ui/alerts";
 
 import { decodeStringToMessage, isEncodedMessage } from "./stringCodec";
+import Settings from "./settings";
 
 type PluginMessage = {
     id?: string;
@@ -26,25 +26,6 @@ const MessageUtil = findByProps("sendBotMessage");
 const handledCommands = new Set<string>();
 const sayCommand = /^\.say\s+<@!?(\d+)>\s+"([^"]+)"\s*$/;
 const safeChatCommand = /^\.safeChat\s+(true|false)\s*$/i;
-
-function requestSecretKey() {
-    showInputAlert({
-        title: "NULL decoder key",
-        placeholder: "Enter the shared chat key",
-        confirmText: "Save",
-        initialValue: typeof plugin.storage.secretKey === "string" ? plugin.storage.secretKey : "",
-        onConfirm(value) {
-            const key = value.trim();
-            if (!key) {
-                console.error("[NULL] The decoder key cannot be empty.");
-                return;
-            }
-
-            plugin.storage.secretKey = key;
-            console.info("[NULL] Decoder key saved.");
-        },
-    });
-}
 
 function markCommandHandled(message: PluginMessage) {
     const id = message.id;
@@ -81,11 +62,6 @@ async function onMessage(event: MessageCreateEvent) {
     if (safeChatMatch) {
         if (markCommandHandled(message)) return;
         plugin.storage.decodeMessages = safeChatMatch[1].toLowerCase() === "true";
-        return;
-    }
-
-    if (message.content.trim() === ".nullkey") {
-        if (!markCommandHandled(message)) requestSecretKey();
         return;
     }
 
@@ -155,12 +131,10 @@ async function decodeMessage(message: PluginMessage) {
 
 export default {
     onLoad() {
-        if (typeof plugin.storage.secretKey !== "string" || !plugin.storage.secretKey.trim()) {
-            requestSecretKey();
-        }
         FluxDispatcher.subscribe("MESSAGE_CREATE", onMessage);
     },
     onUnload() {
         FluxDispatcher.unsubscribe("MESSAGE_CREATE", onMessage);
     },
+    settings: Settings,
 };
