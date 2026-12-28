@@ -1,0 +1,14 @@
+{
+  "name": "NULL",
+  "description": "Some null plugin idk",
+  "authors": [
+    {
+      "name": "pru",
+      "id": "1352787303168344095"
+    }
+  ],
+  "main": "src/index.ts",
+  "vendetta": {
+    "icon": "VoiceNormalIcon"
+  }
+}
