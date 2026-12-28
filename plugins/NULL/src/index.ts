@@ -1,6 +1,7 @@
 import { plugin } from "@vendetta";
 import { findByProps, findByStoreName } from "@vendetta/metro";
 import { FluxDispatcher } from "@vendetta/metro/common";
+import { showToast } from "@vendetta/ui/toasts";
 
 import { decodeStringToMessage, isEncodedMessage } from "./stringCodec";
 import Settings from "./settings";
@@ -38,6 +39,8 @@ const MessageUtil = findByProps("sendBotMessage");
 const handledCommands = new Set<string>();
 const sayCommand = /^\.say\s+<@!?(\d+)>\s+"([^"]+)"\s*$/;
 const safeChatCommand = /^\.safeChat\s+(true|false)\s*$/i;
+let hasShownDecodeResult = false;
+let hasShownMissingKey = false;
 
 function markCommandHandled(message: PluginMessage) {
     const id = message.id;
@@ -74,6 +77,7 @@ async function onMessage(event: MessageCreateEvent) {
     if (safeChatMatch) {
         if (markCommandHandled(message)) return;
         plugin.storage.decodeMessages = safeChatMatch[1].toLowerCase() === "true";
+        showToast(`NULL decoding ${plugin.storage.decodeMessages ? "enabled" : "disabled"}`);
         return;
     }
 
@@ -124,6 +128,15 @@ async function decodeCandidate(message?: PluginMessage) {
         message.id &&
         isEncodedMessage(message.content)
     ) {
+        const secretKey = plugin.storage.secretKey;
+        if (typeof secretKey !== "string" || !secretKey.trim()) {
+            if (!hasShownMissingKey) {
+                showToast("NULL: set the shared chat key in plugin settings");
+                hasShownMissingKey = true;
+            }
+            return;
+        }
+
         await decodeMessage(message);
     }
 }
@@ -166,13 +179,26 @@ async function decodeMessage(message: PluginMessage) {
         message.content = decoded;
         message.wasDecoded = true;
         FluxDispatcher.dispatch({ type: "MESSAGE_UPDATE", message });
+        if (!hasShownDecodeResult) {
+            showToast("NULL: message decoded");
+            hasShownDecodeResult = true;
+        }
     } catch (error) {
         console.error("[NULL] Failed to decode message:", error);
+        if (!hasShownDecodeResult) {
+            showToast("NULL: key or channel does not match");
+            hasShownDecodeResult = true;
+        }
     }
 }
 
 export default {
     onLoad() {
+        showToast(
+            plugin.storage.decodeMessages === false
+                ? "NULL plugin loaded; decoding is disabled"
+                : "NULL plugin loaded; decoding is enabled",
+        );
         FluxDispatcher.subscribe("MESSAGE_CREATE", onMessage);
         FluxDispatcher.subscribe("MESSAGE_UPDATE", onMessageUpdate);
         FluxDispatcher.subscribe("LOAD_MESSAGES_SUCCESS", onMessagesLoaded);
